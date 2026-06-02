@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мягко Мессенджер (P2P Локальный)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { display: flex; height: 100vh; background-color: #f0f2f5; color: #333; }
+
+        /* Экран создания аккаунта */
+        .auth-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #f0f2f5; display: flex; align-items: center; justify-content: center; z-index: 100; }
+        .auth-box { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); width: 100%; max-width: 350px; text-align: center; }
+        .auth-box h2 { margin-bottom: 20px; color: #4a4a4a; font-size: 20px; }
+        .auth-box input { width: 100%; padding: 12px; margin-bottom: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; outline: none; }
+        .auth-box button { width: 100%; padding: 12px; background: #0084ff; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px; }
+
+        /* Левая панель */
+        .sidebar { width: 350px; background-color: #ffffff; border-right: 1px solid #e0e0e0; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f0f2f5; }
+        .my-name { font-weight: bold; font-size: 16px; color: #0084ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+        .pencil-btn { background: none; border: none; font-size: 20px; cursor: pointer; padding: 5px; border-radius: 50%; transition: background 0.2s; }
+        .pencil-btn:hover { background: #f0f2f5; }
+
+        /* Поле поиска по карандашику */
+        .search-box { padding: 15px; background: #f8f9fa; border-bottom: 1px solid #e0e0e0; display: flex; flex-direction: column; gap: 8px; }
+        .search-box.hidden { display: none; }
+        .search-box input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; }
+        .search-box button { padding: 8px; background: #0084ff; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 13px; }
+        .search-error { color: #e63946; font-size: 12px; font-weight: 600; text-align: center; margin-top: 2px; }
+
+        /* Список чатов */
+        .chat-list { flex: 1; overflow-y: auto; }
+        .chat-item { display: flex; align-items: center; padding: 15px; cursor: pointer; border-bottom: 1px solid #f9f9f9; }
+        .chat-item:hover, .chat-item.active { background-color: #f0f7ff; }
+        .avatar { width: 45px; height: 45px; background-color: #0084ff; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; margin-right: 15px; text-transform: uppercase; }
+        .chat-info { flex: 1; }
+        .chat-name { font-weight: 600; font-size: 15px; }
+
+        /* Главное окно чата */
+        .main-chat { flex: 1; display: flex; flex-direction: column; background-color: #efeae2; }
+        .chat-header { padding: 15px 20px; background-color: #ffffff; border-bottom: 1px solid #e0e0e0; display: flex; align-items: center; }
+        .messages-container { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        
+        /* Сообщения */
+        .message { max-width: 60%; padding: 10px 15px; border-radius: 15px; font-size: 14px; line-height: 1.4; position: relative; word-break: break-word; box-shadow: 0 1px 1px rgba(0,0,0,0.05); }
+        .message.incoming { background-color: #ffffff; align-self: flex-start; border-top-left-radius: 0; }
+        .message.outgoing { background-color: #d9fdd3; align-self: flex-end; border-top-right-radius: 0; }
+        .message-time { font-size: 10px; color: #727272; text-align: right; margin-top: 5px; }
+
+        /* Ввод текста */
+        .input-panel { padding: 15px 20px; background-color: #f0f2f5; display: flex; align-items: center; gap: 10px; }
+        .message-input { flex: 1; padding: 12px; border: none; border-radius: 20px; outline: none; font-size: 14px; }
+        .send-btn { background-color: #0084ff; color: white; border: none; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: 600; }
+        
+        .no-chat { flex: 1; display: flex; align-items: center; justify-content: center; color: #888; font-size: 15px; background: #f8f9fa; padding: 20px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <!-- ЭКРАН СОЗДАНИЯ СВОЕГО АККАУНТА -->
+    <div id="authScreen" class="auth-screen">
+        <div class="auth-box">
+            <h2>Создать новый аккаунт</h2>
+            <input type="text" id="myFirstname" placeholder="Имя">
+            <input type="text" id="myLastname" placeholder="Фамилия">
+            <button onclick="registerMyAccount()">Войти в сеть</button>
+        </div>
+    </div>
+
+    <!-- ЛЕВАЯ ПАНЕЛЬ -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <div class="my-name" id="myProfileName">Вход...</div>
+            <button class="pencil-btn" onclick="toggleSearch()" title="Найти человека по имени">✏️</button>
+        </div>
+
+        <!-- Поиск собеседника по карандашику -->
+        <div id="searchBox" class="search-box hidden">
+            <input type="text" id="searchFirstname" placeholder="Имя собеседника">
+            <input type="text" id="searchLastname" placeholder="Фамилия собеседника">
+            <button onclick="findUserInNetwork()">Найти аккаунт</button>
+            <div id="searchError" class="search-error"></div>
+        </div>
+
+        <div class="chat-list" id="dialogsContainer"></div>
+    </div>
+
+    <!-- ОКНО ЧАТА -->
+    <div class="main-chat">
+        <div class="no-chat" id="placeholder">
+            Для проверки переписки:<br>Откройте эту страницу в ДВУХ РАЗНЫХ вкладках браузера.<br>Создайте там разные аккаунты и найдите друг друга через ✏️.
+        </div>
+
+        <div id="chatContent" style="display: none; flex-direction: column; flex: 1;">
+            <div class="chat-header">
+                <div class="avatar" id="activeAvatar">??</div>
+                <div class="chat-name" id="activeChatName">Собеседник</div>
+            </div>
+
+            <div class="messages-container" id="messagesContainer"></div>
+
+            <div class="input-panel">
+                <input type="text" class="message-input" id="messageInput" placeholder="Напишите сообщение..." onkeypress="handleKeyPress(event)">
+                <button class="send-btn" onclick="sendMessage()">Отправить</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        // Создаем локальную радиоволну под названием miahko_network
+        const network = new BroadcastChannel('miahko_network');
+
+        let myFullName = ""; // Имя текущей вкладки
+        let activeUser = null; // С кем сейчас открыт чат
+        let dialogs = []; // Список успешных чатов в этой вкладке
+        let messages = []; // История сообщений локально в этой вкладке
+
+        // Прием любых сигналов из сети (от других вкладок)
+        network.onmessage = (event) => {
+            const data = event.data;
+
+            // 1. Кто-то ищет нас в сети: "Эй, есть тут кто-то с таким именем?"
+            if (data.type === 'PING_SEARCH' && data.target.toLowerCase() === myFullName.toLowerCase()) {
+                // Сразу же отвечаем ему в эфир: "Да, я тут, это я!"
+                network.postMessage({ type: 'PONG_FOUND', sender: myFullName, receiver: data.sender });
+            }
+
+            // 2. Наш ответ дошел до того, кто нас искал (проверяем, что ответили именно нам)
+            if (data.type === 'PONG_FOUND' && data.receiver === myFullName) {
+                handleUserFoundSuccess(data.sender);
+            }
+
+            // 3. Получено новое сообщение
+            if (data.type === 'TEXT_MESSAGE' && data.to === myFullName) {
+                // Если чат с отправителем еще не добавлен в список, добавляем его
+                if (!dialogs.includes(data.from)) {
+                    dialogs.push(data.from);
+                    renderDialogs();
+                }
+                
+                // Сохраняем сообщение с пометкой, от кого оно
+                messages.push({ from: 'incoming', text: data.text, time: data.time, chatWith: data.from });
+                
+                // Если сейчас открыт чат именно с этим человеком, обновляем экран
+                if (activeUser === data.from) {
+                    renderMessages();
+                }
+            }
+        };
+
+        // Вход / Создание аккаунта во вкладке
+        function registerMyAccount() {
+            const fName = document.getElementById('myFirstname').value.trim();
+            const lName = document.getElementById('myLastname').value.trim();
+            if (!fName) return alert('Введите имя!');
+
+            myFullName = `${fName} ${lName}`.trim();
+            document.getElementById('authScreen').style.display = 'none';
+            document.getElementById('myProfileName').textContent = myFullName + " (Вы)";
+        }
+
+        // Показать или скрыть панель поиска по карандашику
+        function toggleSearch() {
+            document.getElementById('searchBox').classList.toggle('hidden');
+            document.getElementById('searchError').textContent = "";
+        }
+
+        // Поиск аккаунта по сети
+        let searchTimeout;
+        function findUserInNetwork() {
+            const fName = document.getElementById('searchFirstname').value.trim();
+            const lName = document.getElementById('searchLastname').value.trim();
+            const targetName = `${fName} ${lName}`.trim();
+
+            if (!fName) return alert('Введите имя собеседника!');
+            if (targetName.toLowerCase() === myFullName.toLowerCase()) return alert('Нельзя искать самого себя!');
+
+            document.getElementById('searchError').textContent = "Поиск в сети...";
+
+            // Отправляем запрос во все вкладки: передаем кого ищем (target) и кто ищет (sender)
+            network.postMessage({ type: 'PING_SEARCH', target: targetName, sender: myFullName });
+
+            // Если за 1.5 секунды никто не ответил PONG_FOUND, значит аккаунт не создан
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                if (document.getElementById('searchError').textContent === "Поиск в сети...") {
+                    document.getElementById('searchError').textContent = "Пользователь не найден!";
+                }
+            }, 1500);
+        }
+
+        // Действие при успешном нахождении собеседника
+        function handleUserFoundSuccess(name) {
+            document.getElementById('searchError').textContent = "";
+            document.getElementById('searchBox').classList.add('hidden');
+            
+            if (!dialogs.includes(name)) {
+                dialogs.push(name);
+            }
+            activeUser = name;
+            
+            document.getElementById('searchFirstname').value = "";
+            document.getElementById('searchLastname').value = "";
+            
+            renderDialogs();
+            openChat();
+        }
+
+        // Отправка текста в эфир
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            if (!text || !activeUser) return;
+
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            // Отображаем у себя в истории
+            messages.push({ from: 'outgoing', text: text, time: time, chatWith: activeUser });
+            renderMessages();
+
+            // Транслируем по "воздуху" во вторую вкладку
+            network.postMessage({
+                type: 'TEXT_MESSAGE',
+                from: myFullName,
+                to: activeUser,
+                text: text,
+                time: time
+            });
+
+            input.value = '';
+        }
+
+        // Клик по человеку в списке слева
+        function selectDialog(name) {
+            activeUser = name;
+            renderDialogs();
+            openChat();
+        }
+
+        // Открытие чата на экране
+        function openChat() {
+            document.getElementById('placeholder').style.display = 'none';
+            document.getElementById('chatContent').style.display = 'flex';
+            document.getElementById('activeChatName').textContent = activeUser;
+            document.getElementById('activeAvatar').textContent = activeUser.substring(0, 2);
+            renderMessages();
+        }
+
+        // Отрисовка списка чатов слева
+        function renderDialogs() {
+            const container = document.getElementById('dialogsContainer');
+            container.innerHTML = '';
+            dialogs.forEach(name => {
+                const item = document.createElement('div');
+                item.className = `chat-item ${name === activeUser ? 'active' : ''}`;
+                item.onclick = () => selectDialog(name);
+                item.innerHTML = `
+                    <div class="avatar">${name.substring(0,2)}</div>
+                    <div class="chat-info"><div class="chat-name">${name}</div></div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Отрисовка сообщений
+        function renderMessages() {
+            const msgContainer = document.getElementById('messagesContainer');
+            msgContainer.innerHTML = '';
+
+            // Фильтруем сообщения именно для текущего открытого диалога
+            const currentChatMsgs = messages.filter(m => m.chatWith === activeUser);
+            
+            currentChatMsgs.forEach(msg => {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `message ${msg.from === 'outgoing' ? 'outgoing' : 'incoming'}`;
+                msgDiv.innerHTML = `<div>${msg.text}</div><div class="message-time">${msg.time}</div>`;
+                msgContainer.appendChild(msgDiv);
+            });
+            msgContainer.scrollTop = msgContainer.scrollHeight;
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') sendMessage();
+        }
+    </script>
+    <!-- БЛОК ЛОГИКИ И КНОПКИ ВЫХОДА (ВСТАВИТЬ МЕЖДУ СТАРЫМ БОДИ И СКРИПТОМ) -->
+    <script>
+        // 1. Автоматический вход при загрузке страницы
+        document.addEventListener("DOMContentLoaded", () => {
+            const savedFirstname = localStorage.getItem("chat_my_firstname");
+            const savedLastname = localStorage.getItem("chat_my_lastname");
+
+            if (savedFirstname) {
+                myFullName = `${savedFirstname} ${savedLastname || ''}`.trim();
+                const authEl = document.getElementById('authScreen');
+                const nameEl = document.getElementById('myProfileName');
+                if (authEl) authEl.style.display = 'none';
+                if (nameEl) nameEl.textContent = myFullName + " (Вы)";
+            }
+            
+            // 2. Врезаем кнопку выхода в шапку интерфейса
+            const header = document.querySelector('.sidebar-header');
+            if (header && !document.getElementById('btn-logout-p2p')) {
+                const logoutBtn = document.createElement('button');
+                logoutBtn.id = 'btn-logout-p2p';
+                logoutBtn.innerHTML = '🚪';
+                logoutBtn.title = 'Выйти из аккаунта';
+                logoutBtn.style.cssText = 'background:none; border:none; font-size:18px; cursor:pointer; padding:6px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background 0.2s;';
+                logoutBtn.onmouseover = () => logoutBtn.style.background = '#ffe3e3';
+                logoutBtn.onmouseout = () => logoutBtn.style.background = 'none';
+                logoutBtn.onclick = logoutAccount;
+                header.appendChild(logoutBtn);
+            }
+
+            // 3. Перехватываем старую функцию регистрации, чтобы она сохраняла данные
+            const originalRegister = window.registerMyAccount;
+            window.registerMyAccount = function() {
+                const fName = document.getElementById('myFirstname').value.trim();
+                const lName = document.getElementById('myLastname').value.trim();
+                if (!fName) return alert('Введите имя!');
+                
+                localStorage.setItem("chat_my_firstname", fName);
+                localStorage.setItem("chat_my_lastname", lName);
+                
+                if (typeof originalRegister === 'function') {
+                    originalRegister();
+                } else {
+                    myFullName = `${fName} ${lName}`.trim();
+                    document.getElementById('authScreen').style.display = 'none';
+                    document.getElementById('myProfileName').textContent = myFullName + " (Вы)";
+                }
+            };
+        });
+
+        // 4. Функция полного выхода из аккаунта
+        function logoutAccount() {
+            if (confirm("Вы уверены, что хотите выйти из аккаунта?")) {
+                localStorage.removeItem("chat_my_firstname");
+                localStorage.removeItem("chat_my_lastname");
+                location.reload();
+            }
+        }
+  </script>
+<!-- Код для обработки сообщений и подключения -->
+<script>
+    // Инициализация основных переменных
+    let currentUser = '';
+    let connectedUsers = {};
+    let messages = [];
+
+    // Функция создания аккаунта
+    function createAccount() {
+        currentUser = document.querySelector('input[type="text"]').value;
+        if (currentUser) {
+            showChatInterface();
+        }
+    }
+
+    // Функция поиска пользователей
+    function findUsers() {
+        // Здесь будет логика поиска других пользователей
+        // Для начала можно добавить простой поиск
+        connectedUsers['user2'] = {
+            name: 'Пользователь 2',
+            status: 'онлайн'
+        };
+        updateUserList();
+    }
+
+    // Функция отправки сообщения
+    function sendMessage(text) {
+        if (!text || !currentUser) return;
+        
+        messages.push({
+            text: text,
+            from: currentUser,
+            time: new Date()
+        });
+        
+        // Логика передачи сообщения
+        // Сюда нужно добавить код передачи данных
+    }
+
+    // Обновление списка пользователей
+    function updateUserList() {
+        const userList = document.createElement('div');
+        for(let user in connectedUsers) {
+            const userItem = document.createElement('div');
+            userItem.textContent = `${connectedUsers[user].name} (${connectedUsers[user].status})`;
+            userList.appendChild(userItem);
+        }
+        document.querySelector('.user-list').innerHTML = '';
+        document.querySelector('.user-list').appendChild(userList);
+    }
+
+    // Обработчики событий
+    document.querySelector('[Button: Войти в сеть]').addEventListener('click', createAccount);
+    document.querySelector('[Button: Найти аккаунт]').addEventListener('click', findUsers);
+    document.querySelector('[Button: Отправить]').addEventListener('click', function() {
+        const messageText = document.querySelector('input[type="text"]').value;
+        sendMessage(messageText);
+        document.querySelector('input[type="text"]').value = '';
+    });
+</script>
+</body>
+</html>
